@@ -15,7 +15,7 @@ const ATLAS_MAX_SIDE = 2400; // px, côté le plus long après réduction évent
 const ATLAS_ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const ATLAS_CACHE_KEY = "histo_atlas_cache_v1";
 const ATLAS_NAME_KEY = "histo_atlas_contributor_v1";
-const ATLAS_3D_VERSION = "11";
+const ATLAS_3D_VERSION = "13";
 
 /* Organes fixes (même clés que la table atlas_organs). Repères généraux uniquement :
    à confronter au cours du Professeur ; aucune image n'est inventée. */
@@ -190,7 +190,7 @@ const AtlasModule = (() => {
     root.innerHTML = `
       <div class="screen">
         ${shellHTML("atlas", "HistoRévise", "Atlas")}
-        <main class="main">
+        <main class="main${view === "3d" ? " atlas3d-main" : ""}">
           ${segHTML(view)}
           <div id="atlas-body"></div>
         </main>
@@ -205,7 +205,7 @@ const AtlasModule = (() => {
   /* ----- Volet 3D ----- */
   function render3D(body, alive) {
     body.innerHTML = `
-      <div class="atlas-3d-note">Modèles <strong>schématiques</strong> (biologie cellulaire, histologie, embryologie) : ils ne remplacent ni les lames réelles ni le cours. Le moteur 3D se charge depuis Internet.</div>
+      <details class="atlas-3d-note"><summary>ℹ️ Modèles schématiques — à confronter au cours</summary>Modèles <strong>schématiques</strong> (biologie cellulaire, histologie, embryologie) : ils ne remplacent ni les lames réelles ni le cours. Le moteur 3D se charge depuis Internet.</details>
       <div class="atlas-3d-wrap" id="atlas-3d-wrap">
         <div class="atlas-3d-loading" id="atlas-3d-loading">Chargement…</div>
       </div>`;
@@ -215,6 +215,8 @@ const AtlasModule = (() => {
     f.className = "atlas-3d-frame";
     f.title = "Exploration 3D";
     f.setAttribute("sandbox", "allow-scripts"); // pas d'accès au stockage ni au DOM de l'app
+    f.setAttribute("allow", "fullscreen"); // bouton « Plein écran » du modèle 3D
+    f.setAttribute("allowfullscreen", "");
     f.addEventListener("load", () => {
       const l = qs("#atlas-3d-loading", body);
       if (l) l.remove();

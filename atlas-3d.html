@@ -23,7 +23,7 @@ header p{margin:0;max-width:800px;color:var(--muted);line-height:1.5}
 .viewer-head{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:15px 17px;border-bottom:1px solid var(--line)}
 .viewer-head h2{font-size:1rem;margin:0}
 .small{font-size:.82rem;color:var(--muted)}
-.stage{height:clamp(310px,48vw,510px);position:relative;background:radial-gradient(ellipse at center,#1d3550 0,#101a2b 62%,#0b1320 100%);touch-action:pan-y}
+.stage{height:clamp(310px,48vw,510px);position:relative;background:radial-gradient(ellipse at center,#1d3550 0,#101a2b 62%,#0b1320 100%);touch-action:none}
 #scene{display:block;width:100%;height:100%;outline:none}
 .scene-hint{position:absolute;left:12px;bottom:12px;max-width:calc(100% - 24px);font-size:.78rem;color:#d4e2f3;background:#0a1322cf;border:1px solid #344861;border-radius:10px;padding:8px 10px;pointer-events:none}
 .scene-controls{display:flex;flex-wrap:wrap;gap:8px;padding:12px;border-top:1px solid var(--line)}
@@ -99,11 +99,29 @@ html.embed .tabs{padding-bottom:8px}
 html.embed .viewer-head{padding:8px 12px}
 html.embed .viewer-head h2{font-size:.88rem}
 html.embed #viewerStatus{display:none}
-html.embed .stage{height:clamp(230px,42vh,430px)}
+html.embed .stage{height:clamp(270px,52vh,540px)}
 html.embed .scene-controls{flex-wrap:nowrap;overflow-x:auto;padding:7px 10px;gap:6px;scrollbar-width:none}
 html.embed .scene-controls::-webkit-scrollbar{display:none}
 html.embed .control{flex:0 0 auto;padding:6px 9px;font-size:.78rem;white-space:nowrap}
 @media(max-width:820px){.layout{display:block}.viewer-card{margin-bottom:12px}}
+.search-box{position:relative;margin:0 0 10px}
+.search-box input{width:100%;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:11px 40px 11px 13px;font-size:1rem}
+.search-box input:focus{outline:none;border-color:var(--cyan)}
+.search-box input::-webkit-search-cancel-button{display:none}
+.q-clear{position:absolute;right:5px;top:5px;width:34px;height:34px;border:0;border-radius:9px;background:transparent;color:var(--muted);font-size:1rem}
+.q-results{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;max-height:min(52vh,340px);overflow-y:auto;background:#101b2c;border:1px solid var(--cyan);border-radius:12px;box-shadow:0 14px 34px #000b}
+.q-res{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #223249;color:var(--text);padding:10px 12px}
+.q-res:last-child{border-bottom:0}
+.q-res b{font-size:.92rem}
+.q-res b:before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--dot,#68d9e8);margin-right:8px}
+.q-kind{float:right;font-size:.66rem;color:var(--gold);text-transform:uppercase;letter-spacing:.06em;margin-left:8px;padding-top:2px}
+.q-res small{display:block;color:var(--muted);margin-top:2px;font-size:.74rem}
+.q-empty{padding:12px;color:var(--muted);font-size:.86rem}
+html.focus .info-card,html.focus .lower,html.focus .search-box,html.focus .tabs,html.focus .footer{display:none}
+html.focus .stage{height:calc(100vh - 190px);min-height:260px}
+html.focus .viewer-card{margin:0}
+.viewer-card:fullscreen{display:flex;flex-direction:column;border:0;border-radius:0;overflow-y:auto;background:var(--bg)}
+.viewer-card:fullscreen .stage{flex:1 1 auto;height:auto;min-height:0}
 </style>
 <script>
 if(/[?&]embed=1/.test(location.search))document.documentElement.classList.add('embed');
@@ -117,6 +135,11 @@ if(/[?&]embed=1/.test(location.search))document.documentElement.classList.add('e
 </header>
 <div class="fallback" id="fallback" role="alert"><div class="fallback-box"><h2 id="fallbackTitle">Affichage 3D indisponible</h2><p id="fallbackText"></p><button class="control primary" id="fallbackRetry" type="button">Réessayer</button></div></div>
 <main class="wrap">
+  <div class="search-box" id="searchBox">
+    <input id="q" type="search" placeholder="🔍 Rechercher un organe, un tissu, un organite…" autocomplete="off" enterkeyhint="search" aria-label="Rechercher dans l'atlas 3D">
+    <button class="q-clear hidden" id="qClear" type="button" aria-label="Effacer la recherche">✕</button>
+    <div class="q-results hidden" id="qRes" role="listbox"></div>
+  </div>
   <nav class="tabs" aria-label="Domaines de l'atlas">
     <button class="tab active" data-domain="cell">Biologie cellulaire</button>
     <button class="tab" data-domain="histo">Histologie</button>
@@ -130,6 +153,7 @@ if(/[?&]embed=1/.test(location.search))document.documentElement.classList.add('e
       </div>
       <div class="stage"><canvas id="scene" aria-label="Modèle 3D manipulable"></canvas><div class="loading-msg" id="loadingMsg">Chargement du moteur 3D…</div><div class="sel-badge hidden" id="selBadge"><i></i><span id="selName"></span></div><div class="callout hidden" id="callout"><i class="callout-dot"></i><span class="callout-label" id="calloutLabel"></span></div><div class="sel-panel hidden" id="selPanel"><b id="selTitle"></b><span id="selShort"></span></div></div>
       <div class="scene-controls">
+        <button class="control primary" id="fsBtn" type="button">⤢ Plein écran</button>
         <button class="control" id="resetView">Réinitialiser la vue</button>
         <button class="control" id="zoomIn" aria-label="Zoom avant">Zoom +</button>
         <button class="control" id="zoomOut" aria-label="Zoom arrière">Zoom −</button>
@@ -3378,7 +3402,84 @@ function animate(){
 function startLoop(){ if(rafId === null && !document.hidden && !lost) rafId = requestAnimationFrame(animate); }
 function stopLoop(){ lost = true; if(rafId !== null){ cancelAnimationFrame(rafId); rafId = null; } }
 document.addEventListener('visibilitychange', () => { if(document.hidden){ if(rafId !== null){ cancelAnimationFrame(rafId); rafId = null; } } else startLoop(); });
-window.__atlas3d = { world: world, data: data, anchors: anchors, selectSet: selectSet, setDomain: (k) => { document.querySelector('.tab[data-domain="' + k + '"]').click(); }, itemsOf: itemsOf, curSet: curSet, get pickables(){ return pickables; }, get selectedKey(){ return selectedKey; } };
+/* ---- Plein écran du modèle (repli : mode « agrandi » dans la page si le plein écran est refusé) ---- */
+const vcard = document.querySelector('.viewer-card'), fsBtn = $('fsBtn');
+function setFocus(on){ document.documentElement.classList.toggle('focus', on); fsBtn.textContent = on ? '⤡ Quitter' : '⤢ Plein écran'; fsBtn.classList.toggle('on', on); setTimeout(resize, 60); }
+fsBtn.addEventListener('click', async () => {
+  if(document.documentElement.classList.contains('focus')){
+    try{ if(document.fullscreenElement) await document.exitFullscreen(); }catch(e){ /* ignore */ }
+    setFocus(false); return;
+  }
+  setFocus(true);
+  try{ if(vcard.requestFullscreen) await vcard.requestFullscreen(); }catch(e){ /* plein écran refusé : on garde le mode agrandi */ }
+});
+document.addEventListener('fullscreenchange', () => { if(!document.fullscreenElement) setFocus(false); });
+
+/* ---- Recherche : organes, tissus, organites, étapes du développement ---- */
+const fold = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae').replace(/[’‘]/g, "'");
+let srchIndex = null;
+function buildSearchIndex(){
+  const idx = [];
+  const add = (e) => { e.hay = fold(e.name + ' ' + (e.abbr || '')); e.ctxHay = fold(e.ctx + ' ' + (e.short || '')); idx.push(e); };
+  data.cell.items.forEach((it) => add({ domain: 'cell', setKey: null, key: it.key, name: it.name, abbr: it.abbr, short: it.short, color: it.color, ctx: KICKER.cell + (it.group ? ' · ' + it.group : ''), kind: 'Structure' }));
+  ['histo', 'embryo'].forEach((dm) => data[dm].sets.forEach((s) => {
+    add({ domain: dm, setKey: s.key, key: null, name: s.name, abbr: s.abbr, short: s.intro, color: s.color || '#68d9e8', ctx: KICKER[dm] + ' · ' + s.group + (s.when ? ' · ' + s.when : ''), kind: dm === 'histo' ? 'Organe / tissu' : 'Étape' });
+    s.items.forEach((it) => add({ domain: dm, setKey: s.key, key: it.key, name: it.name, short: it.short, color: it.color, ctx: KICKER[dm] + ' · ' + s.name, kind: 'Structure' }));
+  }));
+  return idx;
+}
+function searchAtlas(q){
+  const words = fold(q).split(/\s+/).filter(Boolean);
+  if(!words.length) return [];
+  const idx = srchIndex || (srchIndex = buildSearchIndex());
+  const out = [];
+  idx.forEach((e) => {
+    let score = 0, ok = true;
+    for(const w of words){
+      const p = e.hay.indexOf(w);
+      if(p === 0) score += 100;
+      else if(p > 0) score += (e.hay.charAt(p - 1) === ' ' ? 80 : 60);
+      else if(e.ctxHay.indexOf(w) >= 0) score += 20;
+      else { ok = false; break; }
+    }
+    if(ok) out.push({ e: e, score: score + (e.key === null ? 5 : 0) });
+  });
+  out.sort((a, b) => b.score - a.score || a.e.name.localeCompare(b.e.name, 'fr'));
+  return out.slice(0, 12).map((x) => x.e);
+}
+const qIn = $('q'), qRes = $('qRes'), qClr = $('qClear');
+let qList = [];
+function qClose(){ qRes.classList.add('hidden'); }
+function qGo(e){
+  if(domain !== e.domain){
+    if(e.domain === 'histo') histoSet = e.setKey; else if(e.domain === 'embryo') embryoSet = e.setKey;
+    document.querySelector('.tab[data-domain="' + e.domain + '"]').click();      // reconstruit le modèle une seule fois
+  } else if(e.setKey && curSet() && curSet().key !== e.setKey){
+    selectSet(e.setKey);
+  }
+  if(e.key) selectStructure(e.key);
+  qIn.value = ''; qIn.blur(); qRender();
+  window.scrollTo({ top: 0 });
+}
+function qRender(){
+  const q = qIn.value.trim(); qClr.classList.toggle('hidden', !q);
+  if(!q){ qList = []; qRes.innerHTML = ''; qClose(); return; }
+  qList = searchAtlas(q); qRes.innerHTML = '';
+  if(!qList.length){ const d = document.createElement('div'); d.className = 'q-empty'; d.textContent = 'Aucun résultat pour « ' + q + ' ». Essaie un mot plus court.'; qRes.appendChild(d); }
+  qList.forEach((e, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'q-res'; b.style.setProperty('--dot', e.color);
+    b.innerHTML = '<span class="q-kind">' + esc(e.kind) + '</span><b>' + esc(e.name) + '</b><small>' + esc(e.ctx) + '</small>';
+    b.addEventListener('click', () => qGo(qList[i]));
+    qRes.appendChild(b);
+  });
+  qRes.classList.remove('hidden');
+}
+qIn.addEventListener('input', qRender);
+qIn.addEventListener('focus', () => { if(qIn.value.trim()) qRender(); });
+qIn.addEventListener('keydown', (ev) => { if(ev.key === 'Enter' && qList[0]){ ev.preventDefault(); qGo(qList[0]); } else if(ev.key === 'Escape'){ qClose(); } });
+qClr.addEventListener('click', () => { qIn.value = ''; qRender(); qIn.focus(); });
+document.addEventListener('pointerdown', (ev) => { if(!$('searchBox').contains(ev.target)) qClose(); });
+window.__atlas3d = { search: searchAtlas, world: world, data: data, anchors: anchors, selectSet: selectSet, setDomain: (k) => { document.querySelector('.tab[data-domain="' + k + '"]').click(); }, itemsOf: itemsOf, curSet: curSet, get pickables(){ return pickables; }, get selectedKey(){ return selectedKey; } };
 selectedKey = itemsOf()[0].key; build();
 $('loadingMsg').classList.add('hidden');
 document.documentElement.dataset.state = 'ready';

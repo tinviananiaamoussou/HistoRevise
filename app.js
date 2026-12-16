@@ -67,8 +67,8 @@ function mdLite(text) {
 }
 function fileKind(file) {
   const name = file.name.toLowerCase();
-  if (name.endsWith(".pdf")) return "pdf";
-  if (name.endsWith(".txt")) return "txt";
+  if (name.endsWith(".pdf") || file.type === "application/pdf") return "pdf";
+  if (name.endsWith(".txt") || file.type === "text/plain") return "txt";
   if (file.type.startsWith("image/")) return "image";
   return null;
 }
@@ -276,8 +276,14 @@ async function renderCoffre(root) {
     const overlay = openModal(`
       <h3>Ajouter un document</h3>
       <form id="form-add">
-        <div class="field"><label for="f-file">Fichier (PDF, image ou .txt)</label>
-          <input id="f-file" type="file" accept=".pdf,.txt,image/*" required /></div>
+        <div class="field"><label>Fichier</label>
+          <div class="file-pick">
+            <label class="btn secondary" for="f-file-doc">📄 PDF ou texte</label>
+            <label class="btn secondary" for="f-file-img">🖼️ Image</label>
+          </div>
+          <input id="f-file-doc" type="file" accept=".pdf,application/pdf,.txt,text/plain" hidden />
+          <input id="f-file-img" type="file" accept="image/*" hidden />
+          <p class="muted-note" id="f-file-name">Aucun fichier choisi</p></div>
         <div class="field"><label for="f-title">Titre</label>
           <input id="f-title" required placeholder="Ex : Épithéliums — cours 3" /></div>
         <div class="field"><label for="f-chapter">Chapitre</label>
@@ -287,11 +293,22 @@ async function renderCoffre(root) {
         <button type="submit" class="btn block" id="btn-submit">Ajouter</button>
       </form>
     `);
+    // Deux champs distincts : un sélecteur « documents » (sans image/*) et un sélecteur « images ».
+    let picked = null;
+    const onPick = (ev) => {
+      const f = ev.target.files && ev.target.files[0];
+      if (!f) return;
+      picked = f;
+      qs("#f-file-name", overlay).textContent = "✔ " + f.name;
+      const t = qs("#f-title", overlay);
+      if (!t.value.trim()) t.value = f.name.replace(/\.[^.]+$/, "");
+    };
+    qs("#f-file-doc", overlay).addEventListener("change", onPick);
+    qs("#f-file-img", overlay).addEventListener("change", onPick);
     qs("#form-add", overlay).addEventListener("submit", async (e) => {
       e.preventDefault();
-      const fileInput = qs("#f-file", overlay);
-      const file = fileInput.files && fileInput.files[0];
-      if (!file) return;
+      const file = picked;
+      if (!file) { toast("Choisissez d'abord un fichier (PDF, texte ou image)", true); return; }
       const kind = fileKind(file);
       if (!kind) { toast("Type de fichier non pris en charge", true); return; }
       const title = qs("#f-title", overlay).value.trim();
@@ -340,7 +357,7 @@ function bubbleHTML(role, content, msgIndex) {
   const isUser = role === "user";
   const body = isUser ? esc(content).replace(/\n/g, "<br>") : mdLite(content);
   return `
-    <div class="chat-row ${isUser ? "user" : "assistant"}">
+    <div class="chat-row ${isUser ? "user" : "assistant"}" data-msg="${msgIndex}">
       <div class="chat-bubble ${isUser ? "user" : "assistant"}">${body}</div>
       ${!isUser ? `
         <div class="chat-actions" data-for="${msgIndex}">
@@ -378,11 +395,116 @@ function openWhatsappSettingsModal(currentNumber, onSaved) {
   });
 }
 
+/* ---------- Recherche dans les discussions ---------- */
+// Pliage : sans accents, minuscules, œ→oe ; `map` relie chaque caractère plié à sa position d'origine.
+function chatFold(s) {
+  const str = String(s);
+  let out = "";
+  const map = [];
+  for (let i = 0; i < str.length; i++) {
+    let c = str[i].normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    if (c === "œ") c = "oe"; else if (c === "æ") c = "ae"; else if (c === "’") c = "'";
+    for (let k = 0; k < c.length; k++) { out += c[k]; map.push(i); }
+  }
+  return { out, map };
+}
+function chatMatchRanges(text, words) {
+  const { out, map } = chatFold(text);
+  const ranges = [];
+  for (const w of words) {
+    let from = 0, p;
+    while ((p = out.indexOf(w, from)) !== -1) {
+      ranges.push([map[p], map[p + w.length - 1] + 1]);
+      from = p + w.length;
+    }
+  }
+  ranges.sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const r of ranges) {
+    const last = merged[merged.length - 1];
+    if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]); else merged.push(r.slice());
+  }
+  return merged;
+}
+function chatSnippetHTML(text, words, maxLen) {
+  const flat = String(text).replace(/[*`#]/g, "").replace(/\s+/g, " ").trim();
+  const ranges = words.length ? chatMatchRanges(flat, words) : [];
+  const start = ranges.length ? Math.max(0, ranges[0][0] - 50) : 0;
+  const end = Math.min(flat.length, start + maxLen);
+  let html = start > 0 ? "…" : "";
+  let pos = start;
+  for (const [a, b] of ranges) {
+    if (b <= start || a >= end) continue;
+    const aa = Math.max(a, start), bb = Math.min(b, end);
+    html += esc(flat.slice(pos, aa)) + "<mark>" + esc(flat.slice(aa, bb)) + "</mark>";
+    pos = bb;
+  }
+  return html + esc(flat.slice(pos, end)) + (end < flat.length ? "…" : "");
+}
+function openChatSearch(getMessages, onPick) {
+  const overlay = document.createElement("div");
+  overlay.className = "chat-search";
+  overlay.innerHTML = `
+    <div class="chat-search-bar">
+      <button type="button" class="header-action cs-close" aria-label="Fermer">←</button>
+      <input id="cs-input" type="search" placeholder="Rechercher dans vos discussions…" autocomplete="off" enterkeyhint="search" />
+    </div>
+    <div class="chat-search-list" id="cs-list"></div>`;
+  document.body.appendChild(overlay);
+  const input = qs("#cs-input", overlay);
+  const list = qs("#cs-list", overlay);
+  const close = () => overlay.remove();
+  qs(".cs-close", overlay).addEventListener("click", close);
+  input.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+
+  function render() {
+    const msgs = getMessages();
+    // une « discussion » = une question de l'utilisateur + la réponse qui suit
+    const pairs = [];
+    msgs.forEach((m, i) => {
+      if (m.role === "user") pairs.push({ q: i, a: msgs[i + 1] && msgs[i + 1].role === "assistant" ? i + 1 : -1 });
+    });
+    pairs.reverse(); // plus récentes d'abord
+    const raw = input.value.trim();
+    const words = chatFold(raw).out.split(/\s+/).filter(Boolean);
+    let rows = pairs;
+    if (words.length) {
+      rows = pairs.filter((p) => {
+        const all = chatFold(msgs[p.q].content + " " + (p.a >= 0 ? msgs[p.a].content : "")).out;
+        return words.every((w) => all.includes(w));
+      });
+    } else {
+      rows = pairs.slice(0, 15);
+    }
+    if (!pairs.length) { list.innerHTML = `<p class="cs-empty">Aucune discussion pour l'instant.</p>`; return; }
+    if (!rows.length) { list.innerHTML = `<p class="cs-empty">Aucune discussion ne correspond à « ${esc(raw)} ».</p>`; return; }
+    list.innerHTML = (words.length ? `<p class="cs-label">${rows.length} résultat${rows.length > 1 ? "s" : ""}</p>` : `<p class="cs-label">Discussions récentes</p>`) +
+      rows.map((p) => {
+        const date = msgs[p.q].created_at ? fmtDate(msgs[p.q].created_at) : "";
+        const ans = p.a >= 0 ? chatSnippetHTML(msgs[p.a].content, words, 140) : "";
+        return `<button type="button" class="cs-item" data-q="${p.q}">
+          <span class="cs-title">${chatSnippetHTML(msgs[p.q].content, words, 110)}</span>
+          ${ans ? `<span class="cs-snip">${ans}</span>` : ""}
+          ${date ? `<span class="cs-date">${esc(date)}</span>` : ""}
+        </button>`;
+      }).join("");
+  }
+  list.addEventListener("click", (e) => {
+    const b = e.target.closest(".cs-item");
+    if (!b) return;
+    close();
+    onPick(Number(b.dataset.q));
+  });
+  input.addEventListener("input", render);
+  render();
+  input.focus();
+}
+
 async function renderChat(root) {
   const sessionId = getSessionId();
   root.innerHTML = `
     <div class="screen">
-      ${shellHTML("chat", "HistoRévise", "Chat IA — répond à partir de votre coffre-fort", `<button class="header-action" id="btn-chat-settings" aria-label="Réglages">⚙️</button>`)}
+      ${shellHTML("chat", "HistoRévise", "Chat IA — répond à partir de votre coffre-fort", `<button class="header-action" id="btn-chat-search" aria-label="Rechercher dans les discussions">🔍</button><button class="header-action" id="btn-chat-settings" aria-label="Réglages">⚙️</button>`)}
       <main class="main chat-main">
         <div id="chat-list" class="chat-list"><div class="skeleton"></div></div>
       </main>
@@ -399,7 +521,7 @@ async function renderChat(root) {
 
   try {
     const [{ data: hist }, { data: settings }] = await Promise.all([
-      sb.from("chat_messages").select("role, content").eq("session_id", sessionId).order("created_at", { ascending: true }),
+      sb.from("chat_messages").select("role, content, created_at").eq("session_id", sessionId).order("created_at", { ascending: true }),
       sb.from("app_settings").select("value").eq("key", "whatsapp_number").maybeSingle(),
     ]);
     messages = hist || [];
@@ -410,13 +532,22 @@ async function renderChat(root) {
 
   renderMessages();
 
+  qs("#btn-chat-search").addEventListener("click", () => openChatSearch(() => messages, jumpTo));
+  function jumpTo(idx) {
+    const row = qs(`.chat-row[data-msg="${idx}"]`, qs("#chat-list"));
+    if (!row) return;
+    row.scrollIntoView({ block: "center", behavior: "smooth" });
+    row.classList.add("flash");
+    setTimeout(() => row.classList.remove("flash"), 2200);
+  }
+
   qs("#btn-chat-settings").addEventListener("click", () => {
     openWhatsappSettingsModal(whatsappNumber, (newValue) => {
       whatsappNumber = newValue;
     });
   });
 
-  function renderMessages() {
+  function renderMessages(keepScroll) {
     const list = qs("#chat-list");
     if (messages.length === 0) {
       list.innerHTML = `<div class="screen-empty"><div class="ico">💬</div><h2>Posez votre première question</h2><p>L'IA répond uniquement à partir des documents de votre coffre-fort, avec citation des sources.</p></div>`;
@@ -437,9 +568,15 @@ async function renderChat(root) {
         }
         wrap.hidden = false;
         btn.hidden = true;
+        wrap.scrollIntoView({ block: "nearest" });
       });
     });
-    list.scrollTop = list.scrollHeight;
+    if (!keepScroll) {
+      // La page défile (pas la liste) : on amène le dernier message au-dessus de la barre de saisie.
+      const rows = list.querySelectorAll(".chat-row");
+      const last = rows[rows.length - 1];
+      if (last) last.scrollIntoView({ block: "end" });
+    }
   }
 
   qs("#chat-form").addEventListener("submit", async (e) => {
