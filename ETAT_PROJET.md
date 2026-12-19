@@ -11,13 +11,15 @@ Web app installable (HTML/CSS/JS sans framework) sur GitHub Pages. Backend : Sup
 | `config.js` | URL et clé publique Supabase |
 | `core.js` | Client Supabase, constantes, utilitaires (`esc`, `qs`, `toast`, `openModal`…), `Vault`, `shellHTML`, `navHTML` |
 | `render.js` | `mdLite(texte)` : Markdown → HTML sûr pour les réponses de l'IA (titres, listes, tableaux, code, liens https) |
-| `coffre.js` | Écran Coffre-fort |
+| `coffre.js` | Écran Coffre-fort LOCAL (IndexedDB) + récupération des anciens documents |
 | `chat.js` | Écran Chat IA + recherche dans les discussions + réglage WhatsApp |
 | `qcm.js` | Écran QCM |
 | `suivi.js` | Écran Suivi + flashcards |
 | `app.js` | Routeur (`render()`) + enregistrement du service worker |
 | `atlas.js`, `atlas-3d.html` | Onglet Atlas (2D + 3D) — non modifiés par le découpage |
 | `style.css`, `manifest.json`, icônes | Apparence et installation |
+
+**Depuis v9 :** les documents sont stockés dans le téléphone (IndexedDB, `Vault` dans `core.js`), jamais sur Supabase. Le chat envoie seulement les passages pertinents (`docs`) à l'edge function ; `generate-qcm` reçoit l'empreinte du cours puis le texte si la banque ne suffit pas. Scores, flashcards, banque de QCM, Atlas, avis restent sur Supabase.
 
 Tout est en scripts classiques : les fonctions et constantes sont globales, donc **ne jamais déclarer deux fois le même nom** dans deux fichiers.
 
