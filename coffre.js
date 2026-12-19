@@ -5,7 +5,7 @@ async function renderCoffre(root) {
     <div class="screen">
       ${shellHTML("coffre", "Coffre-fort", "Documents du cours")}
       <main class="main">
-        <p class="muted-note" style="margin-bottom:0.6rem">🔒 Tes documents restent sur ce téléphone. Si tu effaces les données du navigateur, il faudra les ajouter de nouveau. <span id="vault-usage"></span></p>
+        <p class="muted-note" style="margin-bottom:0.6rem">🔒 Vos documents restent sur ce téléphone. Si vous effacez les données du navigateur, il faudra les ajouter de nouveau. <span id="vault-usage"></span></p>
         <div id="legacy-box"></div>
         <div class="toolbar">
           <select id="filter-chapter"><option value="">Tous les chapitres</option></select>
