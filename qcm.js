@@ -1,6 +1,10 @@
 "use strict";
 /* HistoRévise — QCM (extrait mécaniquement de l'ancien app.js, code inchangé) */
 /* ---------- Écran QCM ---------- */
+async function qcmSha(s) {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
 async function renderQcm(root, presetChapter, focusConcepts) {
   const sessionId = getSessionId();
   root.innerHTML = `
@@ -31,7 +35,7 @@ async function renderQcm(root, presetChapter, focusConcepts) {
   let whatsappNumber = "";
   try {
     const [{ data: docs }, { data: settings }] = await Promise.all([
-      sb.from("documents").select("chapter"),
+      Vault.list(),
       sb.from("app_settings").select("value").eq("key", "whatsapp_number").maybeSingle(),
     ]);
     whatsappNumber = (settings && settings.value) || "";
@@ -55,15 +59,28 @@ async function renderQcm(root, presetChapter, focusConcepts) {
     const body = qs("#qcm-body");
     body.innerHTML = "";
     try {
-      const resp = await fetch(EDGE_GENERATE_QCM_URL, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          session_id: sessionId, chapter, num_questions: Number(count),
-          focus_concepts: chapter === presetChapter ? focusConcepts : undefined,
-        }),
-      });
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || "Erreur serveur");
+      // Cours du chapitre lus dans le coffre LOCAL ; 1er appel = empreinte seule (banque), 2e = texte si la banque ne suffit pas
+      const items = [];
+      for (const d of (await Vault.list()).filter((x) => x.chapter === chapter && x.file_type !== "image")) {
+        const t = (await Vault.text(d.id)).trim().slice(0, 30000);
+        if (t) items.push({ title: d.title, text: t });
+      }
+      if (!items.length) throw new Error("Aucun texte exploitable : ajoutez un PDF (texte sélectionnable) ou .txt pour ce chapitre");
+      const hash = await qcmSha(items.map((i) => i.text).sort().join("\u0001"));
+      const callGen = async (extra) => {
+        const resp = await fetch(EDGE_GENERATE_QCM_URL, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            session_id: sessionId, chapter, num_questions: Number(count),
+            focus_concepts: chapter === presetChapter ? focusConcepts : undefined, ...extra,
+          }),
+        });
+        const d = await resp.json();
+        if (!resp.ok) throw new Error(d.error || "Erreur serveur");
+        return d;
+      };
+      let data = await callGen({ source_hash: hash });
+      if (data.need_docs) data = await callGen({ docs: items });
       renderQuizForm(data.attempt_id, data.questions, chapter);
     } catch (e) {
       console.error(e);

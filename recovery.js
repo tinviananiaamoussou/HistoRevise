@@ -3,8 +3,8 @@
 /* =========================================================================
    HistoRévise — Code de récupération (indépendant du navigateur)
 
-   Les documents, la banque de QCM et le cache du chat sont sur Supabase : ils ne
-   dépendent pas du navigateur. Ce qui en dépend, c'est l'IDENTITÉ de l'appareil
+   Les documents du coffre-fort sont LOCAUX (IndexedDB, non restaurés par ce code) ; la
+   banque de QCM et le cache du chat sont sur Supabase. Ce qui dépend du navigateur, c'est l'IDENTITÉ de l'appareil
    (un identifiant aléatoire gardé dans le stockage local de Chrome) : si Chrome
    l'efface, l'historique du chat, les scores QCM et les flashcards du Suivi
    (rattachés à cet identifiant côté serveur) deviennent inaccessibles.
@@ -105,7 +105,7 @@
     const code = currentCode();
     const overlay = openModal(`
       <h3>Code de récupération</h3>
-      <p class="hr-note">Vos documents sont sur le serveur et ne risquent rien. Mais votre <strong>historique de chat, vos scores et vos flashcards</strong> sont rattachés au code ci-dessous, mémorisé dans Chrome. Si Chrome est effacé (ou si vous changez de téléphone), ce code est le seul moyen de les retrouver : conservez-le <strong>en dehors du navigateur</strong> (WhatsApp à vous-même, Notes…).</p>
+      <p class="hr-note">Vos documents sont enregistrés sur ce téléphone seulement : ce code ne les restaure pas, il faudra les ajouter de nouveau. Votre <strong>historique de chat, vos scores et vos flashcards</strong> sont rattachés au code ci-dessous, mémorisé dans Chrome. Si Chrome est effacé (ou si vous changez de téléphone), ce code est le seul moyen de les retrouver : conservez-le <strong>en dehors du navigateur</strong> (WhatsApp à vous-même, Notes…).</p>
       <div class="hr-code" id="hr-code">${esc(code)}</div>
       <button class="btn block" id="hr-copy">📋 Copier mon code</button>
       <button class="btn ghost block" id="hr-share" style="margin-top:.6rem" hidden>📤 Envoyer (WhatsApp, Notes…)</button>

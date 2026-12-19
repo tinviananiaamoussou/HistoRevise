@@ -152,7 +152,7 @@ async function renderChat(root) {
   const sessionId = getSessionId();
   root.innerHTML = `
     <div class="screen">
-      ${shellHTML("chat", "HistoRévise", "Chat IA — répond à partir de votre coffre-fort", `<button class="header-action" id="btn-chat-search" aria-label="Rechercher dans les discussions">🔍</button><button class="header-action" id="btn-chat-settings" aria-label="Réglages">⚙️</button>`)}
+      ${shellHTML("chat", "HistoRévise", "Chat IA — votre coffre-fort d'abord", `<button class="header-action" id="btn-chat-search" aria-label="Rechercher dans les discussions">🔍</button><button class="header-action" id="btn-chat-settings" aria-label="Réglages">⚙️</button>`)}
       <main class="main chat-main">
         <div id="chat-list" class="chat-list"><div class="skeleton"></div></div>
       </main>
@@ -198,7 +198,7 @@ async function renderChat(root) {
   function renderMessages(keepScroll) {
     const list = qs("#chat-list");
     if (messages.length === 0) {
-      list.innerHTML = `<div class="screen-empty"><div class="ico">💬</div><h2>Posez votre première question</h2><p>L'IA répond uniquement à partir des documents de votre coffre-fort, avec citation des sources.</p></div>`;
+      list.innerHTML = `<div class="screen-empty"><div class="ico">💬</div><h2>Posez votre première question</h2><p>L'IA s'appuie d'abord sur les documents de votre coffre-fort (cités), puis sur le web si besoin.</p></div>`;
       return;
     }
     list.innerHTML = messages.map((m, i) => bubbleHTML(m.role, m.content, i)).join("");
@@ -240,10 +240,26 @@ async function renderChat(root) {
     renderMessages();
 
     try {
+      // Passages pertinents du coffre LOCAL (aucun passage pertinent = pas de document envoyé : recherche générale)
+      let docsPayload;
+      try {
+        const prevQ = messages.length > 2 ? messages[messages.length - 3].content : "";
+        let hits = await Vault.search(text, { limit: 8, maxChars: 12000 });
+        if (!hits.length && prevQ) hits = await Vault.search(prevQ + " " + text, { limit: 8, maxChars: 12000 });
+        if (hits.length) {
+          const g = new Map();
+          hits.forEach((h) => {
+            const e = g.get(h.doc_id) || { title: h.title, chapter: h.chapter, parts: [] };
+            e.parts.push((h.page ? "[p." + h.page + "] " : "") + h.text);
+            g.set(h.doc_id, e);
+          });
+          docsPayload = [...g.values()].map((e) => ({ title: e.title, chapter: e.chapter, text: e.parts.join("\n\n") }));
+        }
+      } catch (e) { console.warn("Recherche locale impossible :", e); }
       const resp = await fetch(EDGE_CHAT_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ session_id: sessionId, message: text }),
+        body: JSON.stringify({ session_id: sessionId, message: text, docs: docsPayload || [] }),
       });
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.error || "Erreur serveur");
