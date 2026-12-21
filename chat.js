@@ -15,31 +15,33 @@ function bubbleHTML(role, content, msgIndex) {
     </div>`;
 }
 
+// Numéro propre à chaque téléphone : jamais envoyé ni lu sur le serveur.
+const WA_KEY = "historevise_whatsapp_number";
+function getLocalWhatsapp() {
+  try { return localStorage.getItem(WA_KEY) || ""; } catch (e) { return ""; }
+}
+
 function openWhatsappSettingsModal(currentNumber, onSaved) {
   const overlay = openModal(`
-    <h3>Contact de l'assistant du Professeur</h3>
-    <p class="muted-note" style="margin-bottom:0.9rem">Numéro WhatsApp utilisé par le bouton "Pas clair" dans le chat. Avec l'indicatif pays, sans espaces (ex : 22900000000).</p>
+    <h3>Contact de votre personne ressource</h3>
+    <p class="muted-note" style="margin-bottom:0.9rem">Numéro WhatsApp utilisé par le bouton "Pas clair". Il reste enregistré sur votre téléphone. Saisissez l'indicatif pays (ex : 229 0000000000).</p>
     <div class="field"><label for="f-whatsapp">Numéro WhatsApp</label>
-      <input id="f-whatsapp" value="${esc(currentNumber || "")}" placeholder="22900000000" inputmode="tel" /></div>
+      <input id="f-whatsapp" value="${esc(currentNumber || "")}" placeholder="229 0000000000" inputmode="tel" /></div>
     <button class="btn block" id="btn-save-whatsapp">Enregistrer</button>
   `);
-  qs("#btn-save-whatsapp", overlay).addEventListener("click", async () => {
-    const value = qs("#f-whatsapp", overlay).value.trim();
-    const btn = qs("#btn-save-whatsapp", overlay);
-    btn.disabled = true;
-    btn.innerHTML = `<span class="spinner"></span> Enregistrement...`;
+  qs("#btn-save-whatsapp", overlay).addEventListener("click", () => {
+    const value = qs("#f-whatsapp", overlay).value.replace(/[\s().+-]/g, "");
+    if (value && !/^[0-9]{8,15}$/.test(value)) { toast("Numéro invalide", true); return; }
     try {
-      const { error } = await sb.from("app_settings").upsert({ key: "whatsapp_number", value });
-      if (error) throw error;
-      overlay.remove();
-      toast("Numéro WhatsApp enregistré");
-      onSaved(value);
+      localStorage.setItem(WA_KEY, value);
     } catch (e) {
       console.error(e);
-      btn.disabled = false;
-      btn.textContent = "Enregistrer";
       toast("Échec de l'enregistrement", true);
+      return;
     }
+    overlay.remove();
+    toast(value ? "Numéro enregistré" : "Numéro supprimé");
+    onSaved(value);
   });
 }
 
@@ -165,15 +167,13 @@ async function renderChat(root) {
   `;
 
   let messages = [];
-  let whatsappNumber = "";
+  let whatsappNumber = getLocalWhatsapp();
 
   try {
-    const [{ data: hist }, { data: settings }] = await Promise.all([
+    const [{ data: hist }] = await Promise.all([
       sb.from("chat_messages").select("role, content, created_at").eq("session_id", sessionId).order("created_at", { ascending: true }),
-      sb.from("app_settings").select("value").eq("key", "whatsapp_number").maybeSingle(),
     ]);
     messages = hist || [];
-    whatsappNumber = (settings && settings.value) || "";
   } catch (e) {
     console.error(e);
   }
@@ -207,12 +207,12 @@ async function renderChat(root) {
         const idx = btn.dataset.idx;
         const wrap = qs(`[data-wa-for="${idx}"]`, list);
         if (!whatsappNumber) {
-          wrap.innerHTML = `<p class="muted-note">Le contact de l'assistant du Professeur n'est pas encore configuré.</p>`;
+          wrap.innerHTML = `<p class="muted-note">Enregistrez d'abord le numéro de votre personne ressource avec le bouton ⚙️.</p>`;
         } else {
           const q = messages[idx - 1]?.content || "";
           const a = messages[idx]?.content || "";
           const text = `Bonjour, j'ai une question sur HistoRévise.\n\nMa question : ${q}\n\nRéponse de l'IA : ${a}\n\nPouvez-vous m'aider ?`;
-          wrap.innerHTML = `<a class="btn whatsapp" target="_blank" rel="noopener" href="https://wa.me/${whatsappNumber.replace(/\D/g, "")}?text=${encodeURIComponent(text)}">💬 Demander à l'assistant du Professeur</a>`;
+          wrap.innerHTML = `<a class="btn whatsapp" target="_blank" rel="noopener" href="https://wa.me/${whatsappNumber.replace(/\D/g, "")}?text=${encodeURIComponent(text)}">💬 Demander à ma personne ressource</a>`;
         }
         wrap.hidden = false;
         btn.hidden = true;
