@@ -1,19 +1,16 @@
-importScripts("version.js"); // définit APP_VERSION : c'est le SEUL fichier à changer à chaque mise à jour
-const CACHE_NAME = "histo-revise-" + APP_VERSION;
+const CACHE_NAME = "fleetcheck-v10";
 const ASSETS = [
   "./",
   "./index.html",
   "./style.css",
-  "./core.js",
-  "./render.js",
-  "./coffre.js",
-  "./chat.js",
-  "./qcm.js",
-  "./suivi.js",
   "./app.js",
-  "./atlas.js",
-  "./atlas-3d.html",
-  "./config.js",
+  "./backup.js",
+  "./scoring.js",
+  "./documents.js",
+  "./inspection.js",
+  "./costs.js",
+  "./direction.js",
+  "./partage.js",
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png",
@@ -22,30 +19,27 @@ const ASSETS = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME)
-      // « reload » : on ignore le cache HTTP du navigateur pour installer des fichiers VRAIMENT à jour
-      .then((cache) => Promise.all(ASSETS.map((u) => fetch(new Request(u, { cache: "reload" })).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status + " " + u); return cache.put(u, r); }))))
-      .then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("fleetcheck-") && k !== CACHE_NAME).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener("fetch", (event) => {
-  const url = new URL(event.request.url);
-  // Ne jamais mettre en cache les appels Supabase : seulement l'app shell locale.
-  if (url.origin !== location.origin || event.request.method !== "GET") return;
+  if (event.request.method !== "GET") return;
+  if (new URL(event.request.url).origin !== self.location.origin) return; // jamais de cache pour Supabase
   event.respondWith(
     caches.match(event.request).then((cached) => {
-      const fetchPromise = fetch(event.request.url, { cache: "no-cache" })
+      const fetchPromise = fetch(event.request)
         .then((response) => {
-          if (response && response.ok) { const copy = response.clone(); caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)); }
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
           return response;
         })
         .catch(() => cached);
