@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>HistoRévise — Histologie &amp; Embryologie</title>
+<meta name="description" content="HistoRévise : révisions d'histologie et d'embryologie pour étudiants en médecine. Coffre-fort de documents, chat IA, QCM, atlas 2D et 3D." />
+<meta name="theme-color" content="#1E2A4A" />
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icon-192.png" />
+<link rel="apple-touch-icon" href="icon-192.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="HistoRévise" />
+<link rel="stylesheet" href="style.css" />
+<style>
+/* Écran de démarrage : logo HistoRévise puis « Powered by Tinvi Tech ». Autonome (pas de dépendance à style.css). */
+#tinvi-splash{position:fixed;inset:0;z-index:99999;background:#1E2A4A;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;transition:opacity .4s ease}
+#tinvi-splash.hide{opacity:0;pointer-events:none}
+#tinvi-splash img{width:96px;height:96px;border-radius:22%}
+#tinvi-splash .nm{font-size:22px;font-weight:600;letter-spacing:.01em}
+#tinvi-splash .pw{position:absolute;left:0;right:0;bottom:calc(36px + env(safe-area-inset-bottom));text-align:center;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#c4a15f;opacity:0;animation:tvIn .6s ease .4s forwards}
+@keyframes tvIn{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){#tinvi-splash{transition:none}#tinvi-splash .pw{animation:none;opacity:1}}
+</style>
+</head>
+<body>
+<div id="tinvi-splash" aria-hidden="true">
+  <img src="icon-192.png" alt="" onerror="this.style.display='none'" />
+  <div class="nm">HistoRévise</div>
+  <div class="pw">Powered by Tinvi Tech</div>
+</div>
+<script>
+/* Se ferme seul après 1,8 s, ou au toucher. */
+(function(){var el=document.getElementById("tinvi-splash");if(!el)return;
+function bye(){if(el.__d)return;el.__d=1;el.classList.add("hide");setTimeout(function(){el.remove()},450)}
+el.addEventListener("click",bye);setTimeout(bye,1800);})();
+</script>
+<div id="app"></div>
+<div id="toast-root" class="toast-root" aria-live="polite"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="config.js"></script>
+<!-- Ordre important : le noyau d'abord, le routeur (app.js) en dernier des modules d'écran -->
+<script src="core.js"></script>
+<script src="render.js"></script>
+<script src="coffre.js"></script>
+<script src="chat.js"></script>
+<script src="qcm.js"></script>
+<script src="suivi.js"></script>
+<script src="app.js"></script>
+<script src="atlas.js"></script>
+</body>
+</html>
